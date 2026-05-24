@@ -10,93 +10,109 @@ function cleanLang(lang = "sub") {
   return lang === "dub" ? "dub" : "sub";
 }
 
-function buildMegaPlayUrl(anilistId, ep, lang = "sub") {
+function cleanIdType(idType = "anilist") {
+  return idType === "mal" ? "mal" : "anilist";
+}
+
+function buildMegaPlayUrl(id, ep, lang = "sub", idType = "anilist") {
   const type = cleanLang(lang);
-  return `https://megaplay.buzz/stream/ani/${anilistId}/${ep}/${type}`;
+  const source = cleanIdType(idType);
+
+  if (source === "mal") {
+    return `https://megaplay.buzz/stream/mal/${id}/${ep}/${type}`;
+  }
+
+  return `https://megaplay.buzz/stream/ani/${id}/${ep}/${type}`;
 }
 
 app.get("/", (req, res) => {
   res.json({
     status: "ok",
-    message: "MegaPlay AniList provider running 🚀",
+    message: "MegaPlay provider running 🚀",
     examples: {
-      info: "/api/info?anilistId=20&ep=30&lang=sub",
-      both: "/api/both?anilistId=20&ep=30",
-      stream: "/api/stream?anilistId=20&ep=30&lang=sub",
-      watch: "/watch/20?ep=30&lang=sub"
-    }
+      anilist: "/watch/189046?ep=1&lang=sub&idType=anilist",
+      mal: "/watch/54857?ep=1&lang=sub&idType=mal",
+      stream: "/api/stream?id=189046&ep=1&lang=sub&idType=anilist",
+    },
   });
 });
 
-// JSON info for one language
 app.get("/api/info", (req, res) => {
-  const { anilistId, ep, lang = "sub" } = req.query;
+  const { id, anilistId, malId, ep, lang = "sub", idType = "anilist" } = req.query;
 
-  if (!anilistId) return res.status(400).json({ error: "Missing anilistId" });
+  const finalId = id || anilistId || malId;
+
+  if (!finalId) return res.status(400).json({ error: "Missing id" });
   if (!ep) return res.status(400).json({ error: "Missing episode number" });
 
+  const source = cleanIdType(idType);
   const type = cleanLang(lang);
-  const embedUrl = buildMegaPlayUrl(anilistId, ep, type);
+  const embedUrl = buildMegaPlayUrl(finalId, ep, type, source);
 
   res.json({
     provider: "megaplay",
     playerType: "iframe",
-    anilistId: String(anilistId),
+    id: String(finalId),
+    idType: source,
     episode: Number(ep),
     lang: type,
     embedUrl,
-    watchUrl: `/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=${type}`,
-    fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=${type}`
+    watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=${type}&idType=${source}`,
+    fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=${type}&idType=${source}`,
   });
 });
 
-// JSON info for sub + dub
 app.get("/api/both", (req, res) => {
-  const { anilistId, ep } = req.query;
+  const { id, anilistId, malId, ep, idType = "anilist" } = req.query;
 
-  if (!anilistId) return res.status(400).json({ error: "Missing anilistId" });
+  const finalId = id || anilistId || malId;
+
+  if (!finalId) return res.status(400).json({ error: "Missing id" });
   if (!ep) return res.status(400).json({ error: "Missing episode number" });
+
+  const source = cleanIdType(idType);
 
   res.json({
     provider: "megaplay",
     playerType: "iframe",
-    anilistId: String(anilistId),
+    id: String(finalId),
+    idType: source,
     episode: Number(ep),
     sub: {
       lang: "sub",
-      embedUrl: buildMegaPlayUrl(anilistId, ep, "sub"),
-      watchUrl: `/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=sub`,
-      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=sub`
+      embedUrl: buildMegaPlayUrl(finalId, ep, "sub", source),
+      watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=sub&idType=${source}`,
+      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=sub&idType=${source}`,
     },
     dub: {
       lang: "dub",
-      embedUrl: buildMegaPlayUrl(anilistId, ep, "dub"),
-      watchUrl: `/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=dub`,
-      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(anilistId)}?ep=${encodeURIComponent(ep)}&lang=dub`
-    }
+      embedUrl: buildMegaPlayUrl(finalId, ep, "dub", source),
+      watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=dub&idType=${source}`,
+      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=dub&idType=${source}`,
+    },
   });
 });
 
-// Redirect directly to MegaPlay
 app.get("/api/stream", (req, res) => {
-  const { anilistId, ep, lang = "sub" } = req.query;
+  const { id, anilistId, malId, ep, lang = "sub", idType = "anilist" } = req.query;
 
-  if (!anilistId) return res.status(400).json({ error: "Missing anilistId" });
+  const finalId = id || anilistId || malId;
+
+  if (!finalId) return res.status(400).json({ error: "Missing id" });
   if (!ep) return res.status(400).json({ error: "Missing episode number" });
 
-  const embedUrl = buildMegaPlayUrl(anilistId, ep, lang);
+  const embedUrl = buildMegaPlayUrl(finalId, ep, lang, idType);
   res.redirect(embedUrl);
 });
 
-// Player page
-app.get("/watch/:anilistId", (req, res) => {
-  const { anilistId } = req.params;
-  const { ep, lang = "sub" } = req.query;
+app.get("/watch/:id", (req, res) => {
+  const { id } = req.params;
+  const { ep, lang = "sub", idType = "anilist" } = req.query;
 
-  if (!anilistId) return res.status(400).send("Missing AniList ID");
+  if (!id) return res.status(400).send("Missing ID");
   if (!ep) return res.status(400).send("Missing episode number");
 
-  const embedUrl = buildMegaPlayUrl(anilistId, ep, lang);
+  const embedUrl = buildMegaPlayUrl(id, ep, lang, idType);
 
   res.send(`
 <!DOCTYPE html>
