@@ -1,10 +1,10 @@
-import express from "express";
-import cors from "cors";
+// Cloudflare Worker - MegaPlay provider (no dependencies needed)
 
-const app = express();
-const PORT = process.env.PORT || 5000;
-
-app.use(cors());
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "*",
+};
 
 function cleanLang(lang = "sub") {
   return lang === "dub" ? "dub" : "sub";
@@ -17,105 +17,135 @@ function cleanIdType(idType = "anilist") {
 function buildMegaPlayUrl(id, ep, lang = "sub", idType = "anilist") {
   const type = cleanLang(lang);
   const source = cleanIdType(idType);
+  const safeId = encodeURIComponent(id);
+  const safeEp = encodeURIComponent(ep);
 
   if (source === "mal") {
-    return `https://megaplay.buzz/stream/mal/${id}/${ep}/${type}`;
+    return `https://megaplay.buzz/stream/mal/${safeId}/${safeEp}/${type}`;
   }
-
-  return `https://megaplay.buzz/stream/ani/${id}/${ep}/${type}`;
+  return `https://megaplay.buzz/stream/ani/${safeId}/${safeEp}/${type}`;
 }
 
-app.get("/", (req, res) => {
-  res.json({
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function buildWatchPath(id, ep, lang, idType) {
+  return `/watch/${encodeURIComponent(id)}?ep=${encodeURIComponent(ep)}&lang=${lang}&idType=${idType}`;
+}
+
+function getCommonParams(searchParams) {
+  const id =
+    searchParams.get("id") ||
+    searchParams.get("anilistId") ||
+    searchParams.get("malId");
+  const ep = searchParams.get("ep");
+  const lang = searchParams.get("lang") || "sub";
+  const idType = searchParams.get("idType") || "anilist";
+  return { id, ep, lang, idType };
+}
+
+function handleHome(origin) {
+  return json({
     status: "ok",
     message: "MegaPlay provider running 🚀",
     examples: {
-      anilist: "/watch/189046?ep=1&lang=sub&idType=anilist",
-      mal: "/watch/54857?ep=1&lang=sub&idType=mal",
-      stream: "/api/stream?id=189046&ep=1&lang=sub&idType=anilist",
+      anilist: `${origin}/watch/189046?ep=1&lang=sub&idType=anilist`,
+      mal: `${origin}/watch/54857?ep=1&lang=sub&idType=mal`,
+      stream: `${origin}/api/stream?id=189046&ep=1&lang=sub&idType=anilist`,
+      info: `${origin}/api/info?id=189046&ep=1&lang=sub&idType=anilist`,
+      both: `${origin}/api/both?id=189046&ep=1&idType=anilist`,
     },
   });
-});
+}
 
-app.get("/api/info", (req, res) => {
-  const { id, anilistId, malId, ep, lang = "sub", idType = "anilist" } = req.query;
+function handleInfo(url) {
+  const { id, ep, lang, idType } = getCommonParams(url.searchParams);
 
-  const finalId = id || anilistId || malId;
-
-  if (!finalId) return res.status(400).json({ error: "Missing id" });
-  if (!ep) return res.status(400).json({ error: "Missing episode number" });
+  if (!id) return json({ error: "Missing id" }, 400);
+  if (!ep) return json({ error: "Missing episode number" }, 400);
 
   const source = cleanIdType(idType);
   const type = cleanLang(lang);
-  const embedUrl = buildMegaPlayUrl(finalId, ep, type, source);
+  const watchUrl = buildWatchPath(id, ep, type, source);
 
-  res.json({
+  return json({
     provider: "megaplay",
     playerType: "iframe",
-    id: String(finalId),
+    id: String(id),
     idType: source,
     episode: Number(ep),
     lang: type,
-    embedUrl,
-    watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=${type}&idType=${source}`,
-    fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=${type}&idType=${source}`,
+    embedUrl: buildMegaPlayUrl(id, ep, type, source),
+    watchUrl,
+    fullWatchUrl: `${url.origin}${watchUrl}`,
   });
-});
+}
 
-app.get("/api/both", (req, res) => {
-  const { id, anilistId, malId, ep, idType = "anilist" } = req.query;
+function handleBoth(url) {
+  const { id, ep, idType } = getCommonParams(url.searchParams);
 
-  const finalId = id || anilistId || malId;
-
-  if (!finalId) return res.status(400).json({ error: "Missing id" });
-  if (!ep) return res.status(400).json({ error: "Missing episode number" });
+  if (!id) return json({ error: "Missing id" }, 400);
+  if (!ep) return json({ error: "Missing episode number" }, 400);
 
   const source = cleanIdType(idType);
 
-  res.json({
+  const make = (lang) => {
+    const watchUrl = buildWatchPath(id, ep, lang, source);
+    return {
+      lang,
+      embedUrl: buildMegaPlayUrl(id, ep, lang, source),
+      watchUrl,
+      fullWatchUrl: `${url.origin}${watchUrl}`,
+    };
+  };
+
+  return json({
     provider: "megaplay",
     playerType: "iframe",
-    id: String(finalId),
+    id: String(id),
     idType: source,
     episode: Number(ep),
-    sub: {
-      lang: "sub",
-      embedUrl: buildMegaPlayUrl(finalId, ep, "sub", source),
-      watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=sub&idType=${source}`,
-      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=sub&idType=${source}`,
-    },
-    dub: {
-      lang: "dub",
-      embedUrl: buildMegaPlayUrl(finalId, ep, "dub", source),
-      watchUrl: `/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=dub&idType=${source}`,
-      fullWatchUrl: `${req.protocol}://${req.get("host")}/watch/${encodeURIComponent(finalId)}?ep=${encodeURIComponent(ep)}&lang=dub&idType=${source}`,
-    },
+    sub: make("sub"),
+    dub: make("dub"),
   });
-});
+}
 
-app.get("/api/stream", (req, res) => {
-  const { id, anilistId, malId, ep, lang = "sub", idType = "anilist" } = req.query;
+function handleStream(url) {
+  const { id, ep, lang, idType } = getCommonParams(url.searchParams);
 
-  const finalId = id || anilistId || malId;
-
-  if (!finalId) return res.status(400).json({ error: "Missing id" });
-  if (!ep) return res.status(400).json({ error: "Missing episode number" });
-
-  const embedUrl = buildMegaPlayUrl(finalId, ep, lang, idType);
-  res.redirect(embedUrl);
-});
-
-app.get("/watch/:id", (req, res) => {
-  const { id } = req.params;
-  const { ep, lang = "sub", idType = "anilist" } = req.query;
-
-  if (!id) return res.status(400).send("Missing ID");
-  if (!ep) return res.status(400).send("Missing episode number");
+  if (!id) return json({ error: "Missing id" }, 400);
+  if (!ep) return json({ error: "Missing episode number" }, 400);
 
   const embedUrl = buildMegaPlayUrl(id, ep, lang, idType);
+  return Response.redirect(embedUrl, 302);
+}
 
-  res.send(`
-<!DOCTYPE html>
+function handleWatch(url, id) {
+  const ep = url.searchParams.get("ep");
+  const lang = url.searchParams.get("lang") || "sub";
+  const idType = url.searchParams.get("idType") || "anilist";
+
+  if (!id) return new Response("Missing ID", { status: 400 });
+  if (!ep) return new Response("Missing episode number", { status: 400 });
+
+  const embedUrl = escapeHtml(buildMegaPlayUrl(id, ep, lang, idType));
+
+  const html = `<!DOCTYPE html>
 <html>
 <head>
   <title>MegaPlay Player</title>
@@ -144,10 +174,44 @@ app.get("/watch/:id", (req, res) => {
     allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
   ></iframe>
 </body>
-</html>
-  `);
-});
+</html>`;
 
-app.listen(PORT, () => {
-  console.log("Server running on http://localhost:" + PORT);
-});
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+export default {
+  async fetch(request) {
+    // CORS preflight
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return json({ error: "Method not allowed" }, 405);
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    try {
+      if (path === "/") return handleHome(url.origin);
+      if (path === "/api/info") return handleInfo(url);
+      if (path === "/api/both") return handleBoth(url);
+      if (path === "/api/stream") return handleStream(url);
+
+      if (path.startsWith("/watch/")) {
+        const id = decodeURIComponent(path.slice("/watch/".length));
+        return handleWatch(url, id);
+      }
+
+      return json({ error: "Not found" }, 404);
+    } catch (err) {
+      return json({ error: "Internal error", message: String(err) }, 500);
+    }
+  },
+};
