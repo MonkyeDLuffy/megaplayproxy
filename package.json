@@ -1,18 +1,13 @@
 {
-  "name": "megaplayproxy",
-  "version": "2.0.0",
-  "private": true,
+  "name": "backend",
+  "version": "1.0.0",
   "type": "module",
   "main": "server.js",
-  "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "dry-run": "wrangler deploy --dry-run --outdir dist",
-    "test": "node --test",
-    "har": "node scripts/har-summary.mjs"
+    "start": "node server.js"
   },
-  "devDependencies": {
-    "wrangler": "^4"
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
   }
 }

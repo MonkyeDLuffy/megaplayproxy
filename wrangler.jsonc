@@ -1,22 +1,6 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "megaplayproxy",
   "main": "server.js",
-  "compatibility_date": "2025-11-01",
-  "observability": { "enabled": false },
-  "vars": {
-    // "direct" = original behavior (iframe -> megaplay.buzz). "proxy" = filtered /player route.
-    "PLAYER_MODE": "direct",
-    "FILTER_ENABLED": "true",
-    "FILTER_BLOCK_KNOWN_AD_REQUESTS": "true",
-    "FILTER_HTML": "true",
-    "FAIL_OPEN": "true",
-    "DEBUG": "false",
-    // Comma-separated origins, or "*" (the API returns only public, non-credentialed data).
-    "CORS_ORIGINS": "*",
-    // Who may embed /watch pages. Tighten to e.g. "https://offanime.cc https://www.offanime.cc".
-    "FRAME_ANCESTORS": "*",
-    // Empty by default: add rules only from verified HAR evidence. See README.
-    "FILTER_RULES_JSON": "{\"blockHosts\":[],\"removeSelectors\":[]}"
-  }
+  "compatibility_date": "2026-11-16",
+  "compatibility_flags": ["nodejs_compat"]
 }
