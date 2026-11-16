@@ -1,0 +1,18 @@
+{
+  "name": "megaplayproxy",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "dry-run": "wrangler deploy --dry-run --outdir dist",
+    "test": "node --test",
+    "har": "node scripts/har-summary.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
